@@ -150,9 +150,13 @@ body {
   border-radius: var(--radius);
   box-shadow: var(--shadow);
   cursor: pointer;
+  transition: transform 160ms ease, box-shadow 160ms ease;
 }
 
-.card:hover {
+.card:hover,
+.card:focus-visible {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(60, 40, 20, 0.14);
   border-color: var(--accent);
 }
 
@@ -167,11 +171,29 @@ body {
   object-fit: cover;
   border-radius: 8px;
   background: var(--bg);
+  transition: transform 160ms ease;
+}
+
+.card:hover img,
+.card:focus-visible img {
+  transform: scale(1.04);
 }
 
 .card h3 {
   margin: 0;
   font-size: 1.05rem;
+}
+
+.badge {
+  align-self: flex-start;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .card .summary {
@@ -262,5 +284,22 @@ body {
 
   .detail {
     padding: 18px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card,
+  .card img {
+    transition: none;
+  }
+
+  .card:hover,
+  .card:focus-visible {
+    transform: none;
+  }
+
+  .card:hover img,
+  .card:focus-visible img {
+    transform: none;
   }
 }

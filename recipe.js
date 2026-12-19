@@ -16,6 +16,10 @@ function isSafeUrl(url) {
   return /^https?:\/\//i.test(String(url));
 }
 
+function isQuickMeal(minutes) {
+  return typeof minutes === 'number' && minutes > 0 && minutes < 30;
+}
+
 function showStatus(message, isError) {
   statusEl.textContent = message;
   statusEl.classList.toggle('is-error', Boolean(isError));
@@ -41,6 +45,13 @@ function renderResults(items) {
     const title = document.createElement('h3');
     title.textContent = item.title || 'Untitled recipe';
     card.appendChild(title);
+
+    if (isQuickMeal(item.readyInMinutes)) {
+      const badge = document.createElement('span');
+      badge.className = 'badge';
+      badge.textContent = 'Quick Meal';
+      card.appendChild(badge);
+    }
 
     const used = item.usedIngredientCount || 0;
     const missed = item.missedIngredientCount || 0;
@@ -175,5 +186,5 @@ document.addEventListener('keydown', (event) => {
 });
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { isSafeUrl };
+  module.exports = { isSafeUrl, isQuickMeal };
 }
