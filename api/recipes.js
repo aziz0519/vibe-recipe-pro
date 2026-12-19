@@ -1,4 +1,5 @@
 const BASE_URL = 'https://api.spoonacular.com/recipes';
+const COOK_TIME_TIMEOUT_MS = 1000;
 
 function validateQuery(query) {
   const params = query || {};
@@ -56,13 +57,20 @@ async function fetchCookTimes(items, key) {
 
   const ids = items.map((item) => item.id).join(',');
   const url = `${BASE_URL}/informationBulk?apiKey=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids)}&includeNutrition=false`;
+  const controller = new AbortController();
+  let timer;
 
   try {
-    const upstream = await fetch(url);
-    if (!upstream.ok) {
-      return cookTimes;
-    }
-    const data = await upstream.json();
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null);
+        controller.abort();
+      }, COOK_TIME_TIMEOUT_MS);
+    });
+    const lookup = fetch(url, { signal: controller.signal }).then((upstream) =>
+      upstream.ok && !controller.signal.aborted ? upstream.json() : null
+    );
+    const data = await Promise.race([lookup, deadline]);
     if (!Array.isArray(data)) {
       return cookTimes;
     }
@@ -73,6 +81,8 @@ async function fetchCookTimes(items, key) {
     });
   } catch (error) {
     // Cook time is optional, so a failed bulk call still leaves cards usable.
+  } finally {
+    clearTimeout(timer);
   }
 
   return cookTimes;

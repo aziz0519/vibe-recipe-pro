@@ -183,6 +183,44 @@ test('handler still returns results when bulk lookup fails', async () => {
   }
 });
 
+for (const stalledPhase of ['fetch', 'JSON parsing']) {
+  test(`handler returns recipe cards when bulk ${stalledPhase} stalls`, { timeout: 5000 }, async () => {
+    const previousKey = process.env.SPOONACULAR_API_KEY;
+    const previousFetch = globalThis.fetch;
+    process.env.SPOONACULAR_API_KEY = 'test-key';
+    const stalled = new Promise(() => {});
+    let bulkSignal;
+    let parsingStarted = false;
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).includes('informationBulk')) {
+        return { ok: true, json: async () => [upstreamItem] };
+      }
+      bulkSignal = options?.signal;
+      if (stalledPhase === 'fetch') {
+        return stalled;
+      }
+      return {
+        ok: true,
+        json() {
+          parsingStarted = true;
+          return stalled;
+        },
+      };
+    };
+    try {
+      const res = mockRes();
+      await handler({ method: 'GET', query: { ingredients: 'chicken' } }, res);
+      assert.equal(bulkSignal.aborted, true);
+      assert.equal(parsingStarted, stalledPhase === 'JSON parsing');
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(res.body, [handler.mapSearchItem(upstreamItem)]);
+    } finally {
+      restoreKey(previousKey);
+      globalThis.fetch = previousFetch;
+    }
+  });
+}
+
 test('handler skips bulk lookup when search is empty', async () => {
   const previousKey = process.env.SPOONACULAR_API_KEY;
   const previousFetch = globalThis.fetch;
