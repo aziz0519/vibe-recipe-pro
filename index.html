@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Smart Recipe Finder</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page">
+    <header class="site-header">
+      <h1>Smart Recipe Finder</h1>
+      <p class="tagline">Tell us what you already have. We will find something worth cooking.</p>
+    </header>
+
+    <main>
+      <form id="search-form" class="search-form">
+        <div class="field">
+          <label for="ingredients">Ingredients you have</label>
+          <input id="ingredients" type="text" required placeholder="chicken, tomato, spinach" autocomplete="off">
+        </div>
+        <button type="submit">Find recipes</button>
+      </form>
+      <p id="hint" class="hint">Try: chicken, tomato, spinach</p>
+
+      <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+
+      <section id="results" class="results" hidden>
+        <h2>Recipes for you</h2>
+        <div id="results-grid" class="grid"></div>
+      </section>
+
+      <section id="detail" class="detail" hidden aria-live="polite">
+        <button id="detail-close" class="detail-close" type="button" aria-label="Close recipe details">&times;</button>
+        <h2 id="detail-title"></h2>
+        <img id="detail-image" class="detail-image" alt="" hidden>
+        <p id="detail-meta" class="detail-meta"></p>
+        <h3>Ingredients</h3>
+        <div id="detail-ingredients"></div>
+        <h3>Instructions</h3>
+        <div id="detail-instructions" class="detail-instructions"></div>
+        <p><a id="detail-source" target="_blank" rel="noopener noreferrer">View original recipe</a></p>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Recipe data provided by Spoonacular.</p>
+    </footer>
+  </div>
+
+  <script src="recipe.js" defer></script>
+</body>
+</html>
