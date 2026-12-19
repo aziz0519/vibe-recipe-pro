@@ -209,6 +209,10 @@ body {
   margin-bottom: 16px;
 }
 
+.detail-image[hidden] {
+  display: none;
+}
+
 .detail-meta {
   margin: 0 0 16px;
   color: var(--muted);

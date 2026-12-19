@@ -12,6 +12,10 @@ const detailIngredients = document.getElementById('detail-ingredients');
 const detailInstructions = document.getElementById('detail-instructions');
 const detailSource = document.getElementById('detail-source');
 
+function isSafeUrl(url) {
+  return /^https?:\/\//i.test(String(url));
+}
+
 function showStatus(message, isError) {
   statusEl.textContent = message;
   statusEl.classList.toggle('is-error', Boolean(isError));
@@ -97,7 +101,7 @@ function renderDetail(detail) {
 
   detailInstructions.textContent = detail.instructions || 'No instructions provided.';
 
-  if (typeof detail.sourceUrl === 'string' && detail.sourceUrl) {
+  if (isSafeUrl(detail.sourceUrl)) {
     detailSource.href = detail.sourceUrl;
     detailSource.textContent = 'View original recipe';
     detailSource.hidden = false;
@@ -169,3 +173,7 @@ document.addEventListener('keydown', (event) => {
     detailEl.hidden = true;
   }
 });
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { isSafeUrl };
+}
