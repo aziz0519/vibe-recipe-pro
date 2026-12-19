@@ -1,4 +1,5 @@
 const BASE_URL = 'https://api.spoonacular.com/recipes';
+const COOK_TIME_TIMEOUT_MS = 1000;
 
 function validateQuery(query) {
   const params = query || {};
@@ -35,7 +36,7 @@ function mapIngredient(item) {
   return { name: item.name, amount: item.amount, unit: item.unit };
 }
 
-function mapSearchItem(item) {
+function mapSearchItem(item, readyInMinutes) {
   return {
     id: item.id,
     title: item.title,
@@ -44,7 +45,47 @@ function mapSearchItem(item) {
     missedIngredientCount: item.missedIngredientCount,
     missedIngredients: (item.missedIngredients || []).map(mapIngredient),
     usedIngredients: (item.usedIngredients || []).map((ingredient) => ({ name: ingredient.name })),
+    readyInMinutes: readyInMinutes,
   };
+}
+
+async function fetchCookTimes(items, key) {
+  const cookTimes = new Map();
+  if (!items.length) {
+    return cookTimes;
+  }
+
+  const ids = items.map((item) => item.id).join(',');
+  const url = `${BASE_URL}/informationBulk?apiKey=${encodeURIComponent(key)}&ids=${encodeURIComponent(ids)}&includeNutrition=false`;
+  const controller = new AbortController();
+  let timer;
+
+  try {
+    const deadline = new Promise((resolve) => {
+      timer = setTimeout(() => {
+        resolve(null);
+        controller.abort();
+      }, COOK_TIME_TIMEOUT_MS);
+    });
+    const lookup = fetch(url, { signal: controller.signal }).then((upstream) =>
+      upstream.ok && !controller.signal.aborted ? upstream.json() : null
+    );
+    const data = await Promise.race([lookup, deadline]);
+    if (!Array.isArray(data)) {
+      return cookTimes;
+    }
+    data.forEach((info) => {
+      if (info && info.id !== undefined && typeof info.readyInMinutes === 'number') {
+        cookTimes.set(info.id, info.readyInMinutes);
+      }
+    });
+  } catch (error) {
+    // Cook time is optional, so a failed bulk call still leaves cards usable.
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return cookTimes;
 }
 
 function instructionText(instructions) {
@@ -102,7 +143,8 @@ async function handler(req, res) {
       return res.status(200).json(mapDetail(data));
     }
     const items = Array.isArray(data) ? data : [];
-    return res.status(200).json(items.map(mapSearchItem));
+    const cookTimes = await fetchCookTimes(items, key);
+    return res.status(200).json(items.map((item) => mapSearchItem(item, cookTimes.get(item.id))));
   } catch (error) {
     return res.status(502).json({ error: 'Could not reach Spoonacular' });
   }

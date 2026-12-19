@@ -83,7 +83,12 @@ test('mapSearchItem returns only the safe fields', () => {
     missedIngredientCount: 1,
     missedIngredients: [{ name: 'salt', amount: 1, unit: 'tsp' }],
     usedIngredients: [{ name: 'chicken' }],
+    readyInMinutes: undefined,
   });
+});
+
+test('mapSearchItem includes cook time when provided', () => {
+  assert.equal(handler.mapSearchItem(upstreamItem, 25).readyInMinutes, 25);
 });
 
 test('mapDetail normalizes null instructions', () => {
@@ -125,7 +130,12 @@ test('handler maps a successful ingredient search', async () => {
   const previousFetch = globalThis.fetch;
   process.env.SPOONACULAR_API_KEY = 'test-key';
   let capturedUrl;
+  let capturedBulkUrl;
   globalThis.fetch = async (url) => {
+    if (String(url).includes('informationBulk')) {
+      capturedBulkUrl = url;
+      return { ok: true, json: async () => [{ id: 1, readyInMinutes: 25 }] };
+    }
     capturedUrl = url;
     return { ok: true, json: async () => [upstreamItem] };
   };
@@ -139,7 +149,95 @@ test('handler maps a successful ingredient search', async () => {
     assert.equal(capturedUrl.includes('number=12'), true);
     assert.equal(capturedUrl.includes('ranking=2'), true);
     assert.equal(capturedUrl.includes('ignorePantry=true'), true);
-    assert.deepEqual(res.body, [handler.mapSearchItem(upstreamItem)]);
+    assert.equal(capturedBulkUrl.startsWith('https://api.spoonacular.com/recipes/informationBulk'), true);
+    assert.equal(capturedBulkUrl.includes('apiKey=test-key'), true);
+    assert.equal(capturedBulkUrl.includes('ids=1'), true);
+    assert.equal(capturedBulkUrl.includes('includeNutrition=false'), true);
+    assert.deepEqual(res.body, [handler.mapSearchItem(upstreamItem, 25)]);
+    assert.equal(res.body[0].readyInMinutes, 25);
+  } finally {
+    restoreKey(previousKey);
+    globalThis.fetch = previousFetch;
+  }
+});
+
+test('handler still returns results when bulk lookup fails', async () => {
+  const previousKey = process.env.SPOONACULAR_API_KEY;
+  const previousFetch = globalThis.fetch;
+  process.env.SPOONACULAR_API_KEY = 'test-key';
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('informationBulk')) {
+      return { ok: false, status: 429 };
+    }
+    return { ok: true, json: async () => [upstreamItem] };
+  };
+  try {
+    const res = mockRes();
+    await handler({ method: 'GET', query: { ingredients: 'chicken' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.length, 1);
+    assert.equal(res.body[0].readyInMinutes, undefined);
+  } finally {
+    restoreKey(previousKey);
+    globalThis.fetch = previousFetch;
+  }
+});
+
+for (const stalledPhase of ['fetch', 'JSON parsing']) {
+  test(`handler returns recipe cards when bulk ${stalledPhase} stalls`, { timeout: 5000 }, async () => {
+    const previousKey = process.env.SPOONACULAR_API_KEY;
+    const previousFetch = globalThis.fetch;
+    process.env.SPOONACULAR_API_KEY = 'test-key';
+    const stalled = new Promise(() => {});
+    let bulkSignal;
+    let parsingStarted = false;
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).includes('informationBulk')) {
+        return { ok: true, json: async () => [upstreamItem] };
+      }
+      bulkSignal = options?.signal;
+      if (stalledPhase === 'fetch') {
+        return stalled;
+      }
+      return {
+        ok: true,
+        json() {
+          parsingStarted = true;
+          return stalled;
+        },
+      };
+    };
+    try {
+      const res = mockRes();
+      await handler({ method: 'GET', query: { ingredients: 'chicken' } }, res);
+      assert.equal(bulkSignal.aborted, true);
+      assert.equal(parsingStarted, stalledPhase === 'JSON parsing');
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(res.body, [handler.mapSearchItem(upstreamItem)]);
+    } finally {
+      restoreKey(previousKey);
+      globalThis.fetch = previousFetch;
+    }
+  });
+}
+
+test('handler skips bulk lookup when search is empty', async () => {
+  const previousKey = process.env.SPOONACULAR_API_KEY;
+  const previousFetch = globalThis.fetch;
+  process.env.SPOONACULAR_API_KEY = 'test-key';
+  let calledBulk = false;
+  globalThis.fetch = async (url) => {
+    if (String(url).includes('informationBulk')) {
+      calledBulk = true;
+    }
+    return { ok: true, json: async () => [] };
+  };
+  try {
+    const res = mockRes();
+    await handler({ method: 'GET', query: { ingredients: 'chicken' } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body, []);
+    assert.equal(calledBulk, false);
   } finally {
     restoreKey(previousKey);
     globalThis.fetch = previousFetch;
